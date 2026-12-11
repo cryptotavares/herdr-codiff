@@ -26,10 +26,16 @@ EOF
 done
 
 echo "Installing Herdr mod into $MOD_DEST..."
-mkdir -p "$MOD_DEST/bin"
+mkdir -p "$MOD_DEST/bin/lib" "$MOD_DEST/lib/ui"
+rm -rf "$MOD_DEST/lib" "$MOD_DEST/bin/lib"
+mkdir -p "$MOD_DEST/bin/lib" "$MOD_DEST/lib/ui"
+
 cp "$SCRIPT_DIR/mods/codiff/mod.json" "$MOD_DEST/mod.json"
 cp "$SCRIPT_DIR/mods/codiff/main.js" "$MOD_DEST/main.js"
+cp "$SCRIPT_DIR/mods/codiff/lib/"*.js "$MOD_DEST/lib/"
+cp "$SCRIPT_DIR/mods/codiff/lib/ui/"*.js "$MOD_DEST/lib/ui/"
 cp "$SCRIPT_DIR/mods/codiff/bin/codiff-herdr.mjs" "$MOD_DEST/bin/codiff-herdr.mjs"
+cp "$SCRIPT_DIR/mods/codiff/bin/lib/"*.mjs "$MOD_DEST/bin/lib/"
 chmod +x "$MOD_DEST/bin/codiff-herdr.mjs"
 
 if [ ! -f "$MOD_DEST/config.json" ] || [ "$FORCE_CONFIG" -eq 1 ]; then

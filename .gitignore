@@ -1,4 +1,5 @@
 .DS_Store
-mods/codiff/gpui-kit.d.ts
-mods/codiff/jsconfig.json
+node_modules/
+**/gpui-kit.d.ts
+**/jsconfig.json
 *.error

@@ -1,6 +1,6 @@
 # Codiff Walkthrough
 
-A native Herdr mod pane that displays Codiff v4 narrative code-review walkthroughs beside your coding agent in a split pane or tab, with chapter/stop navigation, readable unified diffs, direct GitHub PR approvals and single/multi-line review comments, live theme switching, and a docked composer that sends stop- or hunk-scoped questions straight back to your agent terminal.
+A native Herdr mod pane that displays [Codiff](https://github.com/nkzw-tech/codiff) v4 narrative code-review walkthroughs beside your coding agent in a split pane or tab, with chapter/stop navigation, readable unified diffs, direct GitHub PR approvals and single/multi-line review comments, live theme switching, and a docked composer that sends stop- or hunk-scoped questions straight back to your agent terminal.
 
 ![Codiff Walkthrough](preview.png)
 
@@ -28,8 +28,8 @@ A native Herdr mod pane that displays Codiff v4 narrative code-review walkthroug
 
 ## Built from
 
-- **Mod:** `mods/codiff/` (`mod.json` with `{"place":"none","title":"Codiff","focusable":true}`, `config.json`, `main.js`, `bin/codiff-herdr.mjs`). No layout modifications required; opens via `pane.split {direction, mod: "codiff", props: {snapshot}}` or `tab.new {name, mod: "codiff", props: {snapshot}}`.
-- **CLI resolver (`bin/codiff-herdr.mjs`):** Node ESM script symlinked to `~/.local/bin/codiff-herdr`. Locates `Codiff.app` via `CODIFF_APP_ROOT` or `codiff` on `PATH`, reuses Codiff's `bin/arguments.js`, `electron/git-state.cjs`, `electron/narrative-walkthrough.cjs`, `electron/config.cjs`, and `core/lib/narrative-walkthrough-diff.cjs` to validate `hunkIds` and write persistent snapshots into `$HERDR_APP_HOME/data/codiff/` (auto-pruned to 40), then opens the pane via `herdr-app do`.
+- **Mod:** `mods/codiff/` (`mod.json` with `{"place":"none","title":"Codiff","focusable":true}`, `config.json`, `main.js`, `lib/{actions,model,platform,themes}.js`, `lib/ui/{bodies,chrome,diff}.js`, `bin/codiff-herdr.mjs`, `bin/lib/{args,config,herdr,patch}.mjs`). No layout modifications required; opens via `pane.split {direction, mod: "codiff", props: {snapshot}}` or `tab.new {name, mod: "codiff", props: {snapshot}}`.
+- **CLI resolver (`bin/codiff-herdr.mjs` + `bin/lib/`):** Node ESM script symlinked to `~/.local/bin/codiff-herdr`. Locates [Codiff](https://github.com/nkzw-tech/codiff) (`Codiff.app`) via `CODIFF_APP_ROOT` or `codiff` on `PATH`, reuses Codiff's `bin/arguments.js`, `electron/git-state.cjs`, `electron/narrative-walkthrough.cjs`, `electron/config.cjs`, and `core/lib/narrative-walkthrough-diff.cjs` to validate `hunkIds` and write persistent snapshots into `$HERDR_APP_HOME/data/codiff/` (auto-pruned to 40), then opens the pane via `herdr-app do`.
 - **Herdr APIs used:** `props`, `panes`, `terminals`, `exec`, `hc`, `readTextFile`, `writeTextFile`, `watchFolder`, `run`, `notify`, `theme`, `themes`, `settings`, `appHome`, `window`, `checking`, `nextCommand`, plus `gpui-base` `InputState`/`Input`, `TextareaState`/`Textarea`, and `Scrollbar`.
 - **External programs:** `codiff` (Codiff.app desktop & `--share`), `gh` (GitHub PR approval & review comments), `hc` (sending prompts to agent terminals), `herdr-app` (opening panes/tabs), and platform clipboard/open utilities (`pbcopy`/`wl-copy`/`xclip`/`Set-Clipboard`, `open`/`xdg-open`/`cmd`).
 - **Agent skill:** `skills/codiff-herdr/SKILL.md` for OpenCode, Claude Code, and Codex.

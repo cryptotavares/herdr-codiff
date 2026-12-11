@@ -1,13 +1,15 @@
 # herdr-codiff
 
-A native [Herdr](https://herdr.dev) mod, CLI resolver, and agent skill for reviewing [Codiff](https://codiff.app) narrative walkthroughs directly inside a Herdr split pane or tab — with live follow-up questions back to your coding agent and direct GitHub PR approvals and line comments.
+A native [Herdr](https://herdr.dev) mod, CLI resolver, and agent skill for reviewing [Codiff](https://github.com/nkzw-tech/codiff) narrative walkthroughs directly inside a Herdr split pane or tab — with live follow-up questions back to your coding agent and direct GitHub PR approvals and line comments.
+
+> Built on top of **[Codiff](https://github.com/nkzw-tech/codiff)** by [Nakazawa Tech](https://github.com/nkzw-tech). `herdr-codiff` is an unofficial Herdr integration that reuses Codiff's narrative walkthrough v4 format, diff loader, `hunkId` validator, desktop app handoff, and `--share` workflow.
 
 ![Codiff walkthrough pane inside Herdr](preview.png)
 
 ## Features
 
 - **Native GPUI pane & tab:** Opens beside your agent session as a split pane (default: `right`) or in its own tab, without touching your Herdr layouts.
-- **Reuses Codiff's diff & walkthrough engine:** Uses `Codiff.app`'s own GitHub PR / branch / commit / working-tree diff loader and `hunkId` validator headlessly via `codiff-herdr`.
+- **Powered by [Codiff](https://github.com/nkzw-tech/codiff):** Reuses `Codiff.app`'s GitHub PR / branch / commit / working-tree diff loader and `hunkId` validator headlessly via `codiff-herdr`.
 - **Narrative review flow:** Chapter filters, collapsible stop outline, per-stop reviewed checkmarks, per-hunk note callouts, and collapsible off-path `Support` hunks.
 - **Direct GitHub PR actions (via `gh`):**
   - **Approve PR** with two-step confirmation (`Approve PR` → `Confirm Approve`).
@@ -20,7 +22,7 @@ A native [Herdr](https://herdr.dev) mod, CLI resolver, and agent skill for revie
 ## Prerequisites
 
 - [Herdr.app](https://herdr.dev) (`herdr-app` and `hc` on `PATH`)
-- [Codiff](https://codiff.app) installed (`codiff` on `PATH`, or `CODIFF_APP_ROOT` set)
+- [Codiff](https://github.com/nkzw-tech/codiff) installed (`codiff` on `PATH`, or `CODIFF_APP_ROOT` set)
 - Node.js 20+
 - [GitHub CLI (`gh`)](https://cli.github.com/) authenticated (`gh auth status`) for PR diffs, approvals, and line comments
 
@@ -109,6 +111,47 @@ Edit `~/.config/herdr-app/mods/codiff/config.json` (hot-reloads open panes autom
 Placement precedence: `--place` flag → `CODIFF_HERDR_PLACE` env var → `config.json`'s `defaultPlace`.
 
 Snapshots are stored in `~/.config/herdr-app/data/codiff/` (auto-pruned to the 40 most recent) so panes survive Herdr restarts and appear under **Recent**.
+
+## Development
+
+```bash
+npm install           # installs oxlint devDependency
+npm run lint          # runs oxlint --deny-warnings
+npm test              # runs node:test suite in test/*.test.mjs
+npm run check:herdr   # runs herdr-app check mods/codiff
+```
+
+### Layout
+
+```text
+mods/codiff/
+├── mod.json                 # Herdr mod manifest
+├── config.json              # Default placement & theme config
+├── main.js                  # GPUI View lifecycle, state, keyboard & wheel handlers
+├── lib/
+│   ├── actions.js           # GitHub PR review/comments, Codiff.app handoff, Share, hc send
+│   ├── model.js             # Pure state/range/prompt/command-arg helpers
+│   ├── platform.js          # Agent pane discovery, cross-platform clipboard & URL opener
+│   ├── themes.js            # Built-in palettes & Herdr theme resolution
+│   └── ui/
+│       ├── bodies.js        # Stop, Support, and Recent view renderers
+│       ├── chrome.js        # Header, collapsible Outline, and docked Agent Composer
+│       └── diff.js          # Hunk cards, diff rows, and inline GitHub comment UI
+└── bin/
+    ├── codiff-herdr.mjs     # CLI entrypoint & headless Codiff walkthrough resolver
+    └── lib/
+        ├── args.mjs         # CLI flag parser & help text
+        ├── config.mjs       # Codiff.app discovery, config I/O, agent detection
+        ├── herdr.mjs        # herdr-app IPC, pane/tab launching, snapshot pruning
+        └── patch.mjs        # Unified diff parser, source labels, minimal v4 serializer
+skills/codiff-herdr/SKILL.md # Agent skill for OpenCode, Claude Code, and Codex
+test/                        # node:test unit tests
+```
+
+## Credits
+
+- **[Codiff](https://github.com/nkzw-tech/codiff)** by [Nakazawa Tech](https://github.com/nkzw-tech) — for the narrative code-review walkthrough format, diff engine, desktop app, and sharing workflow that make this integration possible.
+- **[Herdr](https://herdr.dev)** — for the native GPUI mod runtime and agent terminal orchestration.
 
 ## License
 

@@ -1,0 +1,20 @@
+{
+  "name": "herdr-codiff",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Native Herdr.app mod, CLI resolver, and agent skill for reviewing Codiff narrative walkthroughs in a split pane or tab",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cryptotavares/herdr-codiff.git"
+  },
+  "scripts": {
+    "lint": "oxlint --deny-warnings",
+    "test": "node --test test/*.test.mjs",
+    "check:herdr": "herdr-app check mods/codiff"
+  },
+  "devDependencies": {
+    "oxlint": "^1.97.0"
+  }
+}
