@@ -288,3 +288,62 @@ export function extractShareUrl(stdout) {
   );
 }
 
+export function buildDiffSegments(shownLines, draftForHunk, hunkComments = []) {
+  const rows = shownLines || [];
+  if (!rows.length) return [];
+
+  const lastIdx = rows.length - 1;
+  const commentsByRow = new Map();
+  for (const comment of hunkComments || []) {
+    const rawIdx = comment?.endRowIdx ?? lastIdx;
+    const attachIdx = Math.max(0, Math.min(lastIdx, rawIdx));
+    const list = commentsByRow.get(attachIdx);
+    if (list) list.push(comment);
+    else commentsByRow.set(attachIdx, [comment]);
+  }
+
+  const draftAttachIdx = draftForHunk
+    ? Math.max(0, Math.min(lastIdx, draftForHunk.endRowIdx ?? lastIdx))
+    : null;
+
+  if (commentsByRow.size === 0 && draftAttachIdx === null) {
+    return [{ type: 'lines', startIdx: 0, rows }];
+  }
+
+  const breakIndices = [...new Set([
+    ...commentsByRow.keys(),
+    ...(draftAttachIdx !== null ? [draftAttachIdx] : []),
+  ])].toSorted((a, b) => a - b);
+
+  const segments = [];
+  let cursor = 0;
+  for (const breakIdx of breakIndices) {
+    if (cursor <= breakIdx) {
+      segments.push({
+        type: 'lines',
+        startIdx: cursor,
+        rows: rows.slice(cursor, breakIdx + 1),
+      });
+      cursor = breakIdx + 1;
+    }
+    const attachedComments = commentsByRow.get(breakIdx);
+    if (attachedComments?.length) {
+      segments.push({ type: 'comments', rowIdx: breakIdx, comments: attachedComments });
+    }
+    if (draftAttachIdx === breakIdx) {
+      segments.push({ type: 'draft', rowIdx: breakIdx, draft: draftForHunk });
+    }
+  }
+
+  if (cursor <= lastIdx) {
+    segments.push({
+      type: 'lines',
+      startIdx: cursor,
+      rows: rows.slice(cursor),
+    });
+  }
+
+  return segments;
+}
+
+

@@ -4,6 +4,7 @@ import {
   buildAgentPrompt,
   buildCodiffOpenArgs,
   buildCodiffShareArgs,
+  buildDiffSegments,
   buildGithubCommentApiArgs,
   computeCommentDraft,
   extractShareUrl,
@@ -227,5 +228,45 @@ describe('command builders & scroll axis lock', () => {
     const s4 = nextScrollAxisState('x', 1000, { delta: { x: 0, y: 12 } }, 1500);
     assert.equal(s4.isHorizontal, false);
     assert.equal(s4.lock, 'y');
+  });
+});
+
+describe('buildDiffSegments', () => {
+  const rows = [
+    { kind: '@', text: '@@ -1,4 +1,4 @@' },
+    { kind: ' ', text: 'line 1' },
+    { kind: '+', text: 'line 2' },
+    { kind: '+', text: 'line 3' },
+    { kind: ' ', text: 'line 4' },
+  ];
+
+  it('returns a single lines segment when there are no comments or draft', () => {
+    const segs = buildDiffSegments(rows, null, []);
+    assert.equal(segs.length, 1);
+    assert.equal(segs[0].type, 'lines');
+    assert.equal(segs[0].startIdx, 0);
+    assert.equal(segs[0].rows.length, 5);
+  });
+
+  it('inserts the comment composer immediately below the selected endRowIdx', () => {
+    const draft = { startRowIdx: 1, endRowIdx: 2 };
+    const segs = buildDiffSegments(rows, draft, []);
+    assert.deepEqual(
+      segs.map((s) => (s.type === 'lines' ? `lines:${s.startIdx}-${s.startIdx + s.rows.length - 1}` : `${s.type}:${s.rowIdx}`)),
+      ['lines:0-2', 'draft:2', 'lines:3-4'],
+    );
+  });
+
+  it('places posted comments before a draft on the same row and preserves later lines', () => {
+    const draft = { startRowIdx: 2, endRowIdx: 2 };
+    const comments = [
+      { endRowIdx: 2, body: 'first' },
+      { endRowIdx: 4, body: 'second' },
+    ];
+    const segs = buildDiffSegments(rows, draft, comments);
+    assert.deepEqual(
+      segs.map((s) => (s.type === 'lines' ? `lines:${s.startIdx}-${s.startIdx + s.rows.length - 1}` : `${s.type}:${s.rowIdx}`)),
+      ['lines:0-2', 'comments:2', 'draft:2', 'lines:3-4', 'comments:4'],
+    );
   });
 });

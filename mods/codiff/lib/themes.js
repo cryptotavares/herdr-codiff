@@ -28,6 +28,17 @@ export const CODIFF_THEMES = {
     delBg: '#3d202c',
     hunkBg: '#222742',
     hunkText: '#8fa6e0',
+    synKeyword: '#bb9af7',
+    synString: '#9ece6a',
+    synComment: '#6977a6',
+    synNumber: '#ff9e64',
+    synFunction: '#7aa2f7',
+    synType: '#2ac3de',
+    synProperty: '#73daca',
+    synTag: '#f7768e',
+    synDecorator: '#e0af68',
+    synOperator: '#89ddff',
+    synPunctuation: '#9aa5ce',
     ansi1: '#f7768e',
     ansi2: '#73e09b',
     ansi3: '#e0af68',
@@ -60,6 +71,17 @@ export const CODIFF_THEMES = {
     delBg: '#3d1e23',
     hunkBg: '#1c2b41',
     hunkText: '#79c0ff',
+    synKeyword: '#ff7b72',
+    synString: '#a5d6ff',
+    synComment: '#8b949e',
+    synNumber: '#79c0ff',
+    synFunction: '#d2a8ff',
+    synType: '#ffa657',
+    synProperty: '#79c0ff',
+    synTag: '#7ee787',
+    synDecorator: '#ffa657',
+    synOperator: '#ff7b72',
+    synPunctuation: '#9da7b3',
     ansi1: '#ff7b72',
     ansi2: '#56d364',
     ansi3: '#e3b341',
@@ -92,6 +114,17 @@ export const CODIFF_THEMES = {
     delBg: '#3e2431',
     hunkBg: '#2a2d47',
     hunkText: '#89b4fa',
+    synKeyword: '#cba6f7',
+    synString: '#a6e3a1',
+    synComment: '#7f849c',
+    synNumber: '#fab387',
+    synFunction: '#89b4fa',
+    synType: '#f9e2af',
+    synProperty: '#89dceb',
+    synTag: '#f38ba8',
+    synDecorator: '#f9e2af',
+    synOperator: '#94e2d5',
+    synPunctuation: '#9399b2',
     ansi1: '#f38ba8',
     ansi2: '#a6e3a1',
     ansi3: '#f9e2af',
@@ -124,6 +157,17 @@ export const CODIFF_THEMES = {
     delBg: '#ffebe9',
     hunkBg: '#ddf4ff',
     hunkText: '#0969da',
+    synKeyword: '#cf222e',
+    synString: '#0a3069',
+    synComment: '#6e7781',
+    synNumber: '#0550ae',
+    synFunction: '#8250df',
+    synType: '#953800',
+    synProperty: '#0550ae',
+    synTag: '#116329',
+    synDecorator: '#953800',
+    synOperator: '#cf222e',
+    synPunctuation: '#57606a',
     ansi1: '#cf222e',
     ansi2: '#1a7f37',
     ansi3: '#9a6700',
@@ -137,6 +181,22 @@ export const CODIFF_THEMES = {
   },
 };
 
+function deriveSyntaxFromAnsi(colors) {
+  return {
+    synKeyword: colors.ansi5 || colors.accent,
+    synString: colors.ansi2,
+    synComment: colors.dim || colors.muted,
+    synNumber: colors.ansi3,
+    synFunction: colors.ansi4 || colors.accent,
+    synType: colors.ansi6 || colors.ansi3,
+    synProperty: colors.ansi6 || colors.ansi4,
+    synTag: colors.ansi1,
+    synDecorator: colors.ansi3,
+    synOperator: colors.ansi6 || colors.muted,
+    synPunctuation: colors.muted,
+  };
+}
+
 export function resolvePalette(themeName, colorOverrides, baseTheme = {}, allHerdrThemes = []) {
   const name = (themeName || 'tokyo-night').trim();
   let palette;
@@ -144,6 +204,7 @@ export function resolvePalette(themeName, colorOverrides, baseTheme = {}, allHer
   if (name === 'herdr') {
     palette = {
       ...baseTheme,
+      ...deriveSyntaxFromAnsi(baseTheme),
       prose: baseTheme.foreground,
       addText: baseTheme.ansi2,
       addBg: baseTheme.ansi2 ? `${baseTheme.ansi2}2a` : undefined,
@@ -158,18 +219,19 @@ export function resolvePalette(themeName, colorOverrides, baseTheme = {}, allHer
     const herdrTheme = (allHerdrThemes || []).find((item) => item.name === name);
     if (herdrTheme?.colors) {
       const c = herdrTheme.colors;
-      const green = c.ansi2 || baseTheme.ansi2;
-      const red = c.ansi1 || baseTheme.ansi1;
+      const merged = { ...baseTheme, ...c };
+      const green = merged.ansi2;
+      const red = merged.ansi1;
       palette = {
-        ...baseTheme,
-        ...c,
-        prose: c.foreground || baseTheme.foreground,
+        ...merged,
+        ...deriveSyntaxFromAnsi(merged),
+        prose: merged.foreground,
         addText: green,
         addBg: green ? `${green}2a` : undefined,
         delText: red,
         delBg: red ? `${red}2a` : undefined,
-        hunkBg: c.raised || baseTheme.raised,
-        hunkText: c.muted || baseTheme.muted,
+        hunkBg: merged.raised,
+        hunkText: merged.muted,
       };
     } else {
       palette = { ...baseTheme, ...CODIFF_THEMES['tokyo-night'] };

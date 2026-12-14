@@ -28,13 +28,15 @@ describe('resolvePalette', () => {
     assert.equal(palette.addBg, CODIFF_THEMES['github-dark'].addBg);
   });
 
-  it('derives diff colors from base Herdr theme when set to "herdr"', () => {
+  it('derives diff and syntax colors from base Herdr theme when set to "herdr"', () => {
     const palette = resolvePalette('herdr', {}, baseHerdrTheme);
     assert.equal(palette.background, '#111111');
     assert.equal(palette.addText, '#55ff55');
     assert.equal(palette.addBg, '#55ff552a');
     assert.equal(palette.delText, '#ff5555');
     assert.equal(palette.delBg, '#ff55552a');
+    assert.equal(palette.synString, '#55ff55');
+    assert.equal(palette.synTag, '#ff5555');
   });
 
   it('resolves named Herdr themes and falls back to tokyo-night for unknown names', () => {

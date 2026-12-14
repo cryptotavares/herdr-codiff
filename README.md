@@ -13,7 +13,8 @@ A native [Herdr](https://herdr.dev) mod, CLI resolver, and agent skill for revie
 - **Narrative review flow:** Chapter filters, collapsible stop outline, per-stop reviewed checkmarks, per-hunk note callouts, and collapsible off-path `Support` hunks.
 - **Direct GitHub PR actions (via `gh`):**
   - **Approve PR** with two-step confirmation (`Approve PR` → `Confirm Approve`).
-  - **Single-line & multi-line diff comments:** click any diff line to comment, **Shift-click** another line in the same hunk to select a multi-line range, and write multi-line comments in an auto-growing textarea (`Cmd+Enter` to post).
+  - **Inline single-line & multi-line diff comments:** click any diff line to open a comment box directly below the selected line, **Shift-click** another line in the same hunk to select a multi-line range, and write multi-line comments in an auto-growing textarea (`Cmd+Enter` to post). Posted comments stay inline beneath the commented lines.
+- **Syntax-highlighted diffs:** Zero-dependency Prism-style tokenizer (`lib/syntax.js`) supporting JS/TS/JSX/TSX, JSON, Python, Rust, Go, Shell, CSS/SCSS, HTML/XML/Vue/Svelte, YAML/TOML, SQL, C/C++/Java/Kotlin/Swift/Solidity, and Markdown — tuned to each built-in and Herdr theme.
 - **Ask your agent about any stop or hunk:** Docked composer at the bottom routes context-tagged questions (`PR`, `stop`, `file:lines`) straight back to the originating OpenCode, Claude Code, Codex, or Pi terminal via `hc send`.
 - **1-click escape hatches:** Open the exact same walkthrough in `Codiff.app` or upload a shareable link via `codiff --share` (copied to clipboard).
 - **Configurable vivid themes:** Built-in `tokyo-night` (default), `github-dark`, `catppuccin`, `github-light`, `herdr` (follows Herdr's theme), plus any installed Herdr theme and per-token hex overrides in `config.json` with live hot reload.
@@ -130,13 +131,14 @@ mods/codiff/
 ├── main.js                  # GPUI View lifecycle, state, keyboard & wheel handlers
 ├── lib/
 │   ├── actions.js           # GitHub PR review/comments, Codiff.app handoff, Share, hc send
-│   ├── model.js             # Pure state/range/prompt/command-arg helpers
+│   ├── model.js             # Pure state/range/segment/prompt/command-arg helpers
 │   ├── platform.js          # Agent pane discovery, cross-platform clipboard & URL opener
+│   ├── syntax.js            # Lightweight Prism-style syntax tokenizer & hunk cache
 │   ├── themes.js            # Built-in palettes & Herdr theme resolution
 │   └── ui/
 │       ├── bodies.js        # Stop, Support, and Recent view renderers
 │       ├── chrome.js        # Header, collapsible Outline, and docked Agent Composer
-│       └── diff.js          # Hunk cards, diff rows, and inline GitHub comment UI
+│       └── diff.js          # Hunk cards, syntax-colored diff rows, inline GitHub comments
 └── bin/
     ├── codiff-herdr.mjs     # CLI entrypoint & headless Codiff walkthrough resolver
     └── lib/

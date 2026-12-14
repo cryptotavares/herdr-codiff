@@ -3,13 +3,56 @@ import { Textarea, h_flex, v_flex } from 'gpui-base';
 import {
   MAX_INLINE_HUNK_LINES,
   STATUS_BADGE,
+  buildDiffSegments,
   formatCommentRange,
   isMultiLineRange,
   splitPath,
 } from '../model.js';
 import { openExternalUrl } from '../platform.js';
+import { TOKEN_COLOR_KEY, getHunkRowTokens } from '../syntax.js';
 
-export function renderDiffRow(view, row, t, idx, rowIdx, hunk, canComment, commentedRowSet) {
+function renderCodeContent(tokens, fallbackText, t) {
+  if (!tokens || tokens.length === 0) {
+    return div()
+      .flex_1()
+      .pr(12)
+      .whitespace_nowrap()
+      .text_color(t.foreground)
+      .child(fallbackText || ' ');
+  }
+  if (tokens.length === 1 && tokens[0].type === 'plain') {
+    return div()
+      .flex_1()
+      .pr(12)
+      .whitespace_nowrap()
+      .text_color(t.foreground)
+      .child(tokens[0].text || ' ');
+  }
+
+  return h_flex()
+    .flex_1()
+    .pr(12)
+    .items_center()
+    .children(
+      tokens.map((tok) => {
+        const colorKey = TOKEN_COLOR_KEY[tok.type];
+        const color = (colorKey && t[colorKey]) || t.foreground;
+        return div().whitespace_nowrap().text_color(color).child(tok.text);
+      }),
+    );
+}
+
+export function renderDiffRow(
+  view,
+  row,
+  tokens,
+  t,
+  idx,
+  rowIdx,
+  hunk,
+  canComment,
+  commentedRowSet,
+) {
   if (row.kind === '@') {
     return div()
       .id(`drow-${idx}`)
@@ -104,14 +147,7 @@ export function renderDiffRow(view, row, t, idx, rowIdx, hunk, canComment, comme
         .text_color(signColor)
         .child(sign),
     )
-    .child(
-      div()
-        .flex_1()
-        .pr(12)
-        .whitespace_nowrap()
-        .text_color(t.foreground)
-        .child(row.text || ' '),
-    );
+    .child(renderCodeContent(tokens, row.text, t));
 }
 
 function renderHunkCommentComposer(view, draft, t, monoFont, cardKey) {
@@ -126,6 +162,7 @@ function renderHunkCommentComposer(view, draft, t, monoFont, cardKey) {
     .gap(8)
     .bg(t.chrome)
     .border_t(1)
+    .border_b(1)
     .border_color(t.accent)
     .child(
       h_flex()
@@ -244,16 +281,17 @@ function renderHunkCommentComposer(view, draft, t, monoFont, cardKey) {
     );
 }
 
-function renderPostedCommentsForHunk(comments, t, cardKey) {
+function renderPostedCommentsForHunk(comments, t, cardKey, segKey) {
   return v_flex()
     .w_full()
     .border_t(1)
+    .border_b(1)
     .border_color(t.border)
     .bg(t.surface)
     .children(
       comments.map((c, idx) =>
         v_flex()
-          .id(`gh-posted-${cardKey}-${idx}`)
+          .id(`gh-posted-${cardKey}-${segKey}-${idx}`)
           .w_full()
           .px(12)
           .py(8)
@@ -279,7 +317,7 @@ function renderPostedCommentsForHunk(comments, t, cardKey) {
               .when(Boolean(c.htmlUrl), (el) =>
                 el.child(
                   div()
-                    .id(`gh-posted-open-${cardKey}-${idx}`)
+                    .id(`gh-posted-open-${cardKey}-${segKey}-${idx}`)
                     .px(6)
                     .py(1)
                     .rounded(4)
@@ -307,6 +345,61 @@ function renderPostedCommentsForHunk(comments, t, cardKey) {
     );
 }
 
+function renderLinesSegment({
+  view,
+  segment,
+  rowTokens,
+  t,
+  monoFont,
+  cardKey,
+  segIdx,
+  isFirst,
+  isLast,
+  hunk,
+  canComment,
+  commentedRowSet,
+}) {
+  const maxChars = segment.rows.reduce((m, r) => Math.max(m, (r.text || '').length), 40);
+  const minDiffWidth = Math.max(360, maxChars * 7.2 + 110);
+
+  return div()
+    .id(`diff-x-guard-${cardKey}-${segIdx}`)
+    .w_full()
+    .on_scroll_wheel((e, cx) => view.handleDiffWheel(e, cx))
+    .child(
+      div()
+        .id(`diff-x-${cardKey}-${segIdx}`)
+        .w_full()
+        .overflow_x_scrollbar()
+        .bg(t.background)
+        .child(
+          v_flex()
+            .w_full()
+            .min_w(minDiffWidth)
+            .when(isFirst, (el) => el.pt(4))
+            .when(isLast, (el) => el.pb(4))
+            .font_family(monoFont)
+            .text_size(11)
+            .children(
+              segment.rows.map((row, offset) => {
+                const rowIdx = segment.startIdx + offset;
+                return renderDiffRow(
+                  view,
+                  row,
+                  rowTokens[rowIdx] || null,
+                  t,
+                  `${cardKey}-${rowIdx}`,
+                  rowIdx,
+                  hunk,
+                  canComment,
+                  commentedRowSet,
+                );
+              }),
+            ),
+        ),
+    );
+}
+
 export function renderHunkCard(view, hunk, noteBody, t, monoFont, cardKey) {
   const { dir, name } = splitPath(hunk.path);
   const badge = STATUS_BADGE[hunk.status] || STATUS_BADGE.modified;
@@ -327,8 +420,11 @@ export function renderHunkCard(view, hunk, noteBody, t, monoFont, cardKey) {
   const isExpanded = view.expandedHunks.has(hunk.id);
   const truncated = lines.length > MAX_INLINE_HUNK_LINES && !isExpanded;
   const shownLines = truncated ? lines.slice(0, MAX_INLINE_HUNK_LINES) : lines;
-  const maxChars = shownLines.reduce((m, r) => Math.max(m, (r.text || '').length), 40);
-  const minDiffWidth = Math.max(360, maxChars * 7.2 + 110);
+  const rowTokens = hunk.kind !== 'synthetic' && shownLines.length > 0 ? getHunkRowTokens(hunk) : [];
+  const segments =
+    hunk.kind !== 'synthetic' && shownLines.length > 0
+      ? buildDiffSegments(shownLines, draftForHunk, hunkComments)
+      : [];
   const lineRange =
     hunk.anchor && hunk.anchor.startsWith(`${hunk.path}:`)
       ? hunk.anchor.slice(hunk.path.length)
@@ -438,48 +534,31 @@ export function renderHunkCard(view, hunk, noteBody, t, monoFont, cardKey) {
           ),
       ),
     )
-    .when(hunk.kind !== 'synthetic' && shownLines.length > 0, (el) =>
-      el.child(
-        div()
-          .id(`diff-x-guard-${cardKey}`)
-          .w_full()
-          .on_scroll_wheel((e, cx) => view.handleDiffWheel(e, cx))
-          .child(
-            div()
-              .id(`diff-x-${cardKey}`)
-              .w_full()
-              .overflow_x_scrollbar()
-              .bg(t.background)
-              .child(
-                v_flex()
-                  .w_full()
-                  .min_w(minDiffWidth)
-                  .py(4)
-                  .font_family(monoFont)
-                  .text_size(11)
-                  .children(
-                    shownLines.map((row, idx) =>
-                      renderDiffRow(
-                        view,
-                        row,
-                        t,
-                        `${cardKey}-${idx}`,
-                        idx,
-                        hunk,
-                        canComment,
-                        commentedRowSet,
-                      ),
-                    ),
-                  ),
-              ),
-          ),
+    .when(segments.length > 0, (el) =>
+      el.children(
+        segments.map((segment, segIdx) => {
+          if (segment.type === 'draft') {
+            return renderHunkCommentComposer(view, segment.draft, t, monoFont, cardKey);
+          }
+          if (segment.type === 'comments') {
+            return renderPostedCommentsForHunk(segment.comments, t, cardKey, segment.rowIdx);
+          }
+          return renderLinesSegment({
+            view,
+            segment,
+            rowTokens,
+            t,
+            monoFont,
+            cardKey,
+            segIdx,
+            isFirst: segIdx === 0,
+            isLast: segIdx === segments.length - 1,
+            hunk,
+            canComment,
+            commentedRowSet,
+          });
+        }),
       ),
-    )
-    .when(Boolean(draftForHunk), (el) =>
-      el.child(renderHunkCommentComposer(view, draftForHunk, t, monoFont, cardKey)),
-    )
-    .when(hunkComments.length > 0, (el) =>
-      el.child(renderPostedCommentsForHunk(hunkComments, t, cardKey)),
     )
     .when(truncated, (el) =>
       el.child(
