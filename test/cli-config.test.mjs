@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdtempSync,
   mkdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -18,7 +19,8 @@ import {
   resolveCodiffAppRoot,
   writeModConfig,
 } from '../mods/codiff/bin/lib/config.mjs';
-import { pruneOldSnapshots } from '../mods/codiff/bin/lib/herdr.mjs';
+import { pruneOldSnapshots, writeSnapshotFiles } from '../mods/codiff/bin/lib/herdr.mjs';
+import { mergeHunkChunks } from '../mods/codiff/lib/model.js';
 
 describe('readModConfig & writeModConfig', () => {
   it('returns defaults when file is missing or malformed', () => {
@@ -135,8 +137,68 @@ describe('resolveCodiffAppRoot', () => {
   });
 });
 
+describe('writeSnapshotFiles', () => {
+  it('writes a single file when under maxChunkBytes', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-codiff-snap-small-'));
+    try {
+      const snapPath = join(dir, 'walkthrough-2026-01-01-aaa.json');
+      const snapshot = {
+        version: 1,
+        walkthrough: { title: 'Small' },
+        hunksById: { h1: { id: 'h1', path: 'a.ts', lines: [{ kind: '+', text: 'x' }] } },
+      };
+      const res = writeSnapshotFiles(snapPath, snapshot, 10_000);
+      assert.deepEqual(res.chunkFiles, []);
+      const parsed = JSON.parse(readFileSync(snapPath, 'utf8'));
+      assert.equal(parsed.hunksById.h1.path, 'a.ts');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('splits large snapshots and giant single hunks across chunks under maxChunkBytes and round-trips cleanly', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'herdr-codiff-snap-big-'));
+    try {
+      const snapPath = join(dir, 'walkthrough-2026-01-01-big.json');
+      const giantLines = Array.from({ length: 40 }, (_, i) => ({
+        kind: '+',
+        oldNum: null,
+        newNum: i + 1,
+        text: `const line_${i} = "${'x'.repeat(60)}";`,
+      }));
+      const snapshot = {
+        version: 1,
+        walkthrough: { title: 'Huge PR' },
+        hunksById: {
+          h1: { id: 'h1', path: 'a.ts', lines: giantLines.slice(0, 6) },
+          h2: { id: 'h2', path: 'b.ts', lines: giantLines },
+          h3: { id: 'h3', path: 'c.ts', lines: giantLines.slice(0, 4) },
+        },
+      };
+
+      const maxBytes = 1200;
+      const res = writeSnapshotFiles(snapPath, snapshot, maxBytes);
+      assert.ok(res.chunkFiles.length >= 3);
+      for (const file of [snapPath, ...res.chunkFiles]) {
+        const raw = readFileSync(file, 'utf8');
+        assert.ok(Buffer.byteLength(raw, 'utf8') <= maxBytes + 128, `file too big: ${file}`);
+      }
+
+      const manifest = JSON.parse(readFileSync(snapPath, 'utf8'));
+      assert.deepEqual(manifest.hunksById, {});
+      assert.deepEqual(manifest.hunkChunkFiles, res.chunkFiles);
+
+      const chunks = manifest.hunkChunkFiles.map((f) => JSON.parse(readFileSync(f, 'utf8')));
+      const reassembled = mergeHunkChunks(manifest.hunksById, chunks);
+      assert.deepEqual(reassembled, snapshot.hunksById);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('pruneOldSnapshots', () => {
-  it('retains the N newest snapshots and removes older ones with their raw companions', () => {
+  it('retains the N newest snapshots and removes older ones with raw and hunk chunk companions', () => {
     const dir = mkdtempSync(join(tmpdir(), 'herdr-codiff-prune-'));
     try {
       const names = [
@@ -148,22 +210,32 @@ describe('pruneOldSnapshots', () => {
       names.forEach((name, idx) => {
         const snap = join(dir, name);
         const raw = snap.replace(/\.json$/, '.raw.json');
+        const chunk0 = snap.replace(/\.json$/, '.hunks-0.json');
+        const chunk1 = snap.replace(/\.json$/, '.hunks-1.json');
         writeFileSync(snap, '{}', 'utf8');
         writeFileSync(raw, '{}', 'utf8');
+        writeFileSync(chunk0, '{}', 'utf8');
+        writeFileSync(chunk1, '{}', 'utf8');
         const ts = new Date(1_700_000_000_000 + idx * 10_000);
         utimesSync(snap, ts, ts);
         utimesSync(raw, ts, ts);
+        utimesSync(chunk0, ts, ts);
+        utimesSync(chunk1, ts, ts);
       });
       writeFileSync(join(dir, 'unrelated.json'), '{}', 'utf8');
 
       pruneOldSnapshots(dir, 2);
 
       assert.equal(existsSync(join(dir, 'walkthrough-2026-01-04-ddd.json')), true);
+      assert.equal(existsSync(join(dir, 'walkthrough-2026-01-04-ddd.hunks-0.json')), true);
       assert.equal(existsSync(join(dir, 'walkthrough-2026-01-03-ccc.json')), true);
       assert.equal(existsSync(join(dir, 'walkthrough-2026-01-02-bbb.json')), false);
       assert.equal(existsSync(join(dir, 'walkthrough-2026-01-02-bbb.raw.json')), false);
+      assert.equal(existsSync(join(dir, 'walkthrough-2026-01-02-bbb.hunks-0.json')), false);
+      assert.equal(existsSync(join(dir, 'walkthrough-2026-01-02-bbb.hunks-1.json')), false);
       assert.equal(existsSync(join(dir, 'walkthrough-2026-01-01-aaa.json')), false);
       assert.equal(existsSync(join(dir, 'walkthrough-2026-01-01-aaa.raw.json')), false);
+      assert.equal(existsSync(join(dir, 'walkthrough-2026-01-01-aaa.hunks-0.json')), false);
       assert.equal(existsSync(join(dir, 'unrelated.json')), true);
     } finally {
       rmSync(dir, { recursive: true, force: true });

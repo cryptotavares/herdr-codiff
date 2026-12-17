@@ -1,6 +1,14 @@
-import { exec, panes, terminals, window } from 'herdr';
+import { exec, panes, readTextFile, terminals, window } from 'herdr';
 
 const KNOWN_AGENT_KEYS = new Set(['opencode', 'claude', 'claude-code', 'codex', 'pi']);
+const FALLBACK_CHAR_CHUNK = 250_000;
+const NODE_READ_SLICE_SCRIPT = [
+  'const fs=require("fs");',
+  'const s=fs.readFileSync(process.argv[1],"utf8");',
+  'const start=Number(process.argv[2]);',
+  'const len=Number(process.argv[3]);',
+  'process.stdout.write(JSON.stringify({total:s.length,chunk:s.slice(start,start+len)}));',
+].join('');
 
 export function isAgentPane(pane) {
   if (!pane?.terminal) return false;
@@ -104,3 +112,37 @@ export function openExternalUrl(url) {
   }
   return exec('open', [url]).catch(() => {});
 }
+
+export async function readTextFileSafe(filePath) {
+  try {
+    return await readTextFile(filePath);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (!/exceeds\s+1\s*mib|too\s+large/i.test(msg)) {
+      throw error;
+    }
+  }
+
+  // Fallback for legacy/monolithic files larger than Herdr's 1 MiB readTextFile limit:
+  // read in UTF-8 character slices via Node so each IPC stdout payload stays well under 1 MiB.
+  const parts = [];
+  let offset = 0;
+  for (;;) {
+    const res = await exec(
+      'node',
+      ['-e', NODE_READ_SLICE_SCRIPT, filePath, String(offset), String(FALLBACK_CHAR_CHUNK)],
+      { timeout: 15000 },
+    );
+    if (res.code !== 0) {
+      throw new Error((res.stderr || res.stdout || `node exited with ${res.code}`).trim());
+    }
+    const { total, chunk } = JSON.parse(res.stdout);
+    parts.push(chunk);
+    offset += chunk.length;
+    if (offset >= total || chunk.length === 0) {
+      break;
+    }
+  }
+  return parts.join('');
+}
+

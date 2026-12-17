@@ -30,10 +30,11 @@ import {
   flattenStops,
   formatCommentRange,
   isMultiLineRange,
+  mergeHunkChunks,
   nextScrollAxisState,
   parseGithubPrTarget,
 } from './lib/model.js';
-import { findAgentTarget } from './lib/platform.js';
+import { findAgentTarget, readTextFileSafe } from './lib/platform.js';
 import { THEME_PRESET_ORDER, resolvePalette } from './lib/themes.js';
 import { renderRecentBody, renderStopBody, renderSupportBody } from './lib/ui/bodies.js';
 import { renderComposer, renderHeader, renderOutline } from './lib/ui/chrome.js';
@@ -232,9 +233,16 @@ export default class CodiffWalkthrough extends View {
 
     cx.spawn(async (asyncCx) => {
       try {
-        const raw = await readTextFile(path);
+        const raw = await readTextFileSafe(path);
         if (!raw) throw new Error(`Snapshot file not found: ${path}`);
         const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.hunkChunkFiles) && parsed.hunkChunkFiles.length > 0) {
+          const chunkTexts = await Promise.all(
+            parsed.hunkChunkFiles.map((chunkPath) => readTextFileSafe(chunkPath)),
+          );
+          const chunks = chunkTexts.filter(Boolean).map((text) => JSON.parse(text));
+          parsed.hunksById = mergeHunkChunks(parsed.hunksById, chunks);
+        }
         this.snapshot = parsed;
         this.flatStops = flattenStops(parsed.walkthrough);
         this.activeStopIndex = 0;
@@ -272,7 +280,7 @@ export default class CodiffWalkthrough extends View {
       try {
         const res = await exec('sh', [
           '-c',
-          'ls -1t "$1"/walkthrough-*.json 2>/dev/null | grep -v "\\.raw\\.json$" | head -n 15',
+          'ls -1t "$1"/walkthrough-*.json 2>/dev/null | grep -Ev "\\.(raw|hunks-[0-9]+)\\.json$" | head -n 15',
           '_',
           dir,
         ]);
@@ -284,7 +292,7 @@ export default class CodiffWalkthrough extends View {
         const entries = [];
         for (const p of paths) {
           try {
-            const text = await readTextFile(p);
+            const text = await readTextFileSafe(p);
             if (!text) continue;
             const parsed = JSON.parse(text);
             entries.push({

@@ -22,12 +22,18 @@ import {
   resolveCodiffAppRoot,
   writeModConfig,
 } from './lib/config.mjs';
-import { detectHerdrContext, openSnapshotInHerdr, pruneOldSnapshots } from './lib/herdr.mjs';
+import {
+  detectHerdrContext,
+  openSnapshotInHerdr,
+  pruneOldSnapshots,
+  writeSnapshotFiles,
+} from './lib/herdr.mjs';
 import {
   buildCliTargetArgs,
   buildMinimalWalkthrough,
   buildResolvedHunksMap,
   formatSourceLabel,
+  stripEmbeddedWalkthroughHunks,
 } from './lib/patch.mjs';
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -307,11 +313,11 @@ const main = async () => {
       paneId: herdrCtx.paneId,
       sessionId: sessions.opencode,
     },
-    walkthrough,
+    walkthrough: stripEmbeddedWalkthroughHunks(walkthrough),
     hunksById,
   };
 
-  writeFileSync(snapshotPath, `${JSON.stringify(snapshot)}\n`, 'utf8');
+  writeSnapshotFiles(snapshotPath, snapshot);
   pruneOldSnapshots(dataDir);
 
   if (opts.snapshotOnly) {

@@ -6,6 +6,7 @@ import {
   buildResolvedHunksMap,
   formatSourceLabel,
   parsePatchLines,
+  stripEmbeddedWalkthroughHunks,
   untab,
 } from '../mods/codiff/bin/lib/patch.mjs';
 
@@ -142,5 +143,22 @@ describe('buildResolvedHunksMap & buildMinimalWalkthrough', () => {
     assert.equal(wt.kind, 'narrative');
     assert.equal(wt.chapters[0].stops[0].changeType, 'fix');
     assert.equal(wt.support[0].note, 'Bump');
+  });
+
+  it('strips redundant embedded hunks arrays from walkthrough stops and support', () => {
+    const cleaned = stripEmbeddedWalkthroughHunks({
+      title: 'Test',
+      chapters: [
+        {
+          id: 'c1',
+          stops: [{ id: 's1', title: 'Stop', hunkIds: ['h1'], hunks: [{ id: 'h1', patch: 'huge' }] }],
+        },
+      ],
+      support: [{ id: 'sup1', hunkIds: ['h2'], hunks: [{ id: 'h2', patch: 'huge' }] }],
+    });
+    assert.equal('hunks' in cleaned.chapters[0].stops[0], false);
+    assert.deepEqual(cleaned.chapters[0].stops[0].hunkIds, ['h1']);
+    assert.equal('hunks' in cleaned.support[0], false);
+    assert.deepEqual(cleaned.support[0].hunkIds, ['h2']);
   });
 });

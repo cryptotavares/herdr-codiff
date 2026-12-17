@@ -142,3 +142,24 @@ export const buildMinimalWalkthrough = (walkthrough) => ({
     : {}),
   ...(walkthrough.commit ? { commit: walkthrough.commit } : {}),
 });
+
+export const stripEmbeddedWalkthroughHunks = (walkthrough) => {
+  if (!walkthrough || typeof walkthrough !== 'object') return walkthrough;
+  return {
+    ...walkthrough,
+    ...(Array.isArray(walkthrough.chapters)
+      ? {
+          chapters: walkthrough.chapters.map((ch) => ({
+            ...ch,
+            stops: (ch.stops || []).map(({ hunks: _hunks, ...stop }) => stop),
+          })),
+        }
+      : {}),
+    ...(Array.isArray(walkthrough.support)
+      ? {
+          support: walkthrough.support.map(({ hunks: _hunks, ...item }) => item),
+        }
+      : {}),
+  };
+};
+

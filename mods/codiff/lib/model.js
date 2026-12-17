@@ -346,4 +346,28 @@ export function buildDiffSegments(shownLines, draftForHunk, hunkComments = []) {
   return segments;
 }
 
+export function mergeHunkChunks(baseHunksById, chunks) {
+  const merged = { ...baseHunksById };
+  for (const chunk of chunks || []) {
+    if (!chunk || typeof chunk !== 'object') continue;
+    if (chunk.hunks && typeof chunk.hunks === 'object') {
+      for (const [id, hunk] of Object.entries(chunk.hunks)) {
+        merged[id] = {
+          ...hunk,
+          ...(Array.isArray(hunk?.lines) ? { lines: [...hunk.lines] } : {}),
+        };
+      }
+    }
+    if (Array.isArray(chunk.lineAppends)) {
+      for (const item of chunk.lineAppends) {
+        if (!item?.id || !Array.isArray(item.lines) || !merged[item.id]) continue;
+        const existing = merged[item.id];
+        existing.lines = [...(existing.lines || []), ...item.lines];
+      }
+    }
+  }
+  return merged;
+}
+
+
 

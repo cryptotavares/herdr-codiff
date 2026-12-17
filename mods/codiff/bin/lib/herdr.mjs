@@ -1,10 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import process from 'node:process';
 
 export const MAX_SAVED_SNAPSHOTS = 40;
+// Herdr's `readTextFile` caps files at 1 MiB (1,048,576 bytes).
+// Keep each written JSON file well below that ceiling so every load stays native.
+export const MAX_SNAPSHOT_FILE_BYTES = 700_000;
 
 export const runHerdrApp = (args) => {
   const candidates = [
@@ -74,15 +77,109 @@ export const detectHerdrContext = (explicitPane, explicitTerminal) => {
   return { paneId, spaceId, tabId, terminalId };
 };
 
+const isSnapshotManifestName = (name) =>
+  name.startsWith('walkthrough-') &&
+  name.endsWith('.json') &&
+  !name.endsWith('.raw.json') &&
+  !/\.hunks-\d+\.json$/.test(name);
+
+export const writeSnapshotFiles = (
+  snapshotPath,
+  snapshot,
+  maxChunkBytes = MAX_SNAPSHOT_FILE_BYTES,
+) => {
+  const fullJson = `${JSON.stringify(snapshot)}\n`;
+  if (Buffer.byteLength(fullJson, 'utf8') <= maxChunkBytes) {
+    writeFileSync(snapshotPath, fullJson, 'utf8');
+    return { snapshotPath, chunkFiles: [] };
+  }
+
+  const basePrefix = snapshotPath.replace(/\.json$/, '');
+  const chunkFiles = [];
+  let currentChunk = { hunks: {}, lineAppends: [] };
+  let currentBytes = 32;
+
+  const flushChunk = () => {
+    if (
+      Object.keys(currentChunk.hunks).length === 0 &&
+      currentChunk.lineAppends.length === 0
+    ) {
+      return;
+    }
+    const chunkPath = `${basePrefix}.hunks-${chunkFiles.length}.json`;
+    writeFileSync(chunkPath, `${JSON.stringify(currentChunk)}\n`, 'utf8');
+    chunkFiles.push(chunkPath);
+    currentChunk = { hunks: {}, lineAppends: [] };
+    currentBytes = 32;
+  };
+
+  for (const [id, hunk] of Object.entries(snapshot.hunksById || {})) {
+    const entryBytes = Buffer.byteLength(JSON.stringify(id) + ':' + JSON.stringify(hunk) + ',', 'utf8');
+
+    if (entryBytes <= maxChunkBytes - 64) {
+      if (currentBytes + entryBytes > maxChunkBytes) {
+        flushChunk();
+      }
+      currentChunk.hunks[id] = hunk;
+      currentBytes += entryBytes;
+      continue;
+    }
+
+    // Single hunk exceeds the per-file ceiling: split its `lines` across chunk files.
+    flushChunk();
+    const { lines = [], ...hunkMeta } = hunk;
+    const baseEntryBytes = Buffer.byteLength(
+      JSON.stringify(id) + ':' + JSON.stringify({ ...hunkMeta, lines: [] }) + ',',
+      'utf8',
+    );
+    const firstLines = [];
+    let batchBytes = baseEntryBytes + 32;
+    let cursor = 0;
+
+    while (cursor < lines.length) {
+      const lineBytes = Buffer.byteLength(JSON.stringify(lines[cursor]) + ',', 'utf8');
+      if (firstLines.length > 0 && batchBytes + lineBytes > maxChunkBytes) break;
+      firstLines.push(lines[cursor]);
+      batchBytes += lineBytes;
+      cursor += 1;
+    }
+
+    currentChunk.hunks[id] = { ...hunkMeta, lines: firstLines };
+    currentBytes = batchBytes;
+    flushChunk();
+
+    while (cursor < lines.length) {
+      const slice = [];
+      let sliceBytes = Buffer.byteLength(JSON.stringify(id), 'utf8') + 64;
+      while (cursor < lines.length) {
+        const lineBytes = Buffer.byteLength(JSON.stringify(lines[cursor]) + ',', 'utf8');
+        if (slice.length > 0 && sliceBytes + lineBytes > maxChunkBytes) break;
+        slice.push(lines[cursor]);
+        sliceBytes += lineBytes;
+        cursor += 1;
+      }
+      currentChunk.lineAppends.push({ id, lines: slice });
+      currentBytes = sliceBytes;
+      flushChunk();
+    }
+  }
+
+  flushChunk();
+
+  const manifest = {
+    ...snapshot,
+    hunksById: {},
+    hunkChunkFiles: chunkFiles,
+  };
+  writeFileSync(snapshotPath, `${JSON.stringify(manifest)}\n`, 'utf8');
+  return { snapshotPath, chunkFiles };
+};
+
 export const pruneOldSnapshots = (dataDir, maxCount = MAX_SAVED_SNAPSHOTS) => {
   try {
-    const entries = readdirSync(dataDir)
-      .filter(
-        (name) =>
-          name.startsWith('walkthrough-') &&
-          name.endsWith('.json') &&
-          !name.endsWith('.raw.json'),
-      )
+    const allNames = readdirSync(dataDir);
+    const entries = allNames
+      .filter(isSnapshotManifestName)
       .map((name) => {
         const fullPath = join(dataDir, name);
         return { name, fullPath, mtimeMs: statSync(fullPath).mtimeMs };
@@ -101,6 +198,17 @@ export const pruneOldSnapshots = (dataDir, maxCount = MAX_SAVED_SNAPSHOTS) => {
           unlinkSync(rawCompanion);
         } catch {
           // Best-effort cleanup.
+        }
+      }
+      const stem = basename(stale.name, '.json');
+      const hunkPrefix = `${stem}.hunks-`;
+      for (const candidate of allNames) {
+        if (candidate.startsWith(hunkPrefix) && candidate.endsWith('.json')) {
+          try {
+            unlinkSync(join(dirname(stale.fullPath), candidate));
+          } catch {
+            // Best-effort cleanup.
+          }
         }
       }
     }
